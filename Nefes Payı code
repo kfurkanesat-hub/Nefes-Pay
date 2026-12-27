@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nefes Payı: gün planlayıcı</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light;--bg:#eef3f6;--card:#fff;--ink:#14263d;--soft:#5b6b80;--line:#d3dde6;--ac:#0b7a75;--on:#fff;--warn:#c2413b}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0f1a29;--card:#17263a;--ink:#e8eff7;--soft:#9db0c6;--line:#2c3e56;--ac:#4cc9bd;--on:#06201e;--warn:#ff8a80}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1a29;--card:#17263a;--ink:#e8eff7;--soft:#9db0c6;--line:#2c3e56;--ac:#4cc9bd;--on:#06201e;--warn:#ff8a80}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Bricolage Grotesque",system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:20px 16px 48px}
+h1{margin:0;font-size:2rem}h2{font-size:1.1rem;margin:28px 0 8px}
+p{margin:4px 0}.soft{color:var(--soft);font-size:.9rem}
+input,select,textarea,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}
+button{cursor:pointer}.main{background:var(--ac);border-color:var(--ac);color:var(--on);font-weight:700}
+button:disabled{opacity:.5}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.grow{flex:1 1 160px}
+#week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:12px}
+#week button{padding:6px 0;font-size:.8rem}
+#week .sel{border:2px solid var(--ac)}
+#week i{display:block;height:4px;margin:4px 6px 0;background:var(--ac);border-radius:2px}
+#strip{position:relative;height:56px;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+#strip b{position:absolute;top:0;bottom:0;background:var(--ac);opacity:.55;border-right:2px solid var(--card)}
+#strip b.bad{background:var(--warn)}
+.scale{display:flex;justify-content:space-between}
+ul{list-style:none;padding:0;margin:8px 0}
+li{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+li div{flex:1;overflow-wrap:anywhere}li.done div{text-decoration:line-through;color:var(--soft)}
+li.bad small{color:var(--warn)}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--ac)}
+textarea{width:100%;min-height:70px}
+#ai{white-space:pre-wrap}
+#print{display:none}
+@media print{:root{--ink:#000}body{background:#fff;color:#000}main{display:none}#print{display:block;padding:16px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #000;padding:6px;text-align:left}}
+#days label{display:block;font-weight:700;margin-top:10px}#days textarea{display:block;font-weight:400}#days textarea.now{border:2px solid var(--ac)}
+summary{cursor:pointer;font-weight:700;margin-top:16px}
+</style>
+</head>
+<body>
+<main>
+<h1>Nefes Payı</h1>
+<p class="soft">Gününü yaz, sıkışan yerleri gör, nefes alacak boşluk aç.</p>
+<div class="row"><input type="date" id="date" class="grow" aria-label="Tarih"><button id="today">Bugün</button></div>
+<div id="week"></div>
+<p id="status" class="soft" role="status">Yükleniyor…</p>
+
+<details>
+<summary>Okul saatleri ve tatiller</summary>
+<div class="row"><label><input type="checkbox" id="on"> Hafta içi okulu ekle</label></div>
+<div class="row"><label>Başlangıç <input type="time" id="s1"></label><label>Bitiş <input type="time" id="s2"></label></div>
+<div class="row"><label>Dönem başı <input type="date" id="t1"></label><label>Dönem sonu <input type="date" id="t2"></label></div>
+<p class="soft">Tatiller: her satıra ilk gün, son gün ve ad yaz (yıl-ay-gün). Tek günlük tatilde tarihi iki kez yaz.</p>
+<textarea id="hol" rows="8" aria-label="Tatiller"></textarea>
+<div class="row"><button class="main" id="keep" disabled>Okul ayarlarını kaydet</button></div>
+</details>
+
+<h2>Günün doluluğu</h2>
+<div id="strip"></div>
+<div class="scale soft"><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
+<p id="sum"></p>
+
+<h2>Özel planlar</h2>
+<div class="row">
+<input id="title" class="grow" placeholder="Ne yapacaksın?" aria-label="Plan adı">
+<input id="time" type="time" value="09:00" aria-label="Başlangıç saati">
+<select id="dur" aria-label="Süre"><option value="15">15 dk</option><option value="30">30 dk</option><option value="60" selected>1 saat</option><option value="90">1,5 saat</option><option value="120">2 saat</option><option value="240">4 saat</option></select>
+<select id="pri" aria-label="Önem"><option>Önemli</option><option selected>Normal</option><option>Ertelenebilir</option></select>
+<button class="main" id="add" disabled>Ekle</button>
+</div>
+<ul id="list"></ul>
+
+<h2>Ders programı</h2>
+<div class="row"><button class="main" id="pick" disabled>Ekle</button><input type="file" id="file" accept="image/*,.pdf,.xlsx,.xls,.csv,.txt" hidden></div>
+<p class="soft">Fotoğraf, ekran görüntüsü, PDF, Excel veya metin dosyası seçebilirsin. Dosya, dersleri okuması için seçtiğin yapay zekâya gönderilir. Kontrol edip kaydet.</p>
+<p id="fmsg" role="status"></p>
+<div id="days"></div>
+<div class="row"><button id="keepd" disabled>Programı kaydet</button></div>
+
+<h2>Bugün nasılsın?</h2>
+<div class="row"><select id="mood" class="grow" aria-label="Ruh hali"><option value="">Seç</option><option>Rahat</option><option>İdare eder</option><option>Sıkışık</option><option>Çok bunaldım</option></select></div>
+<textarea id="note" placeholder="Güne dair not" aria-label="Not"></textarea>
+
+<h2>Başka yapay zekâya sor</h2>
+<div class="row"><button class="main" id="copy">Günümü kopyala</button></div>
+<p id="cmsg" class="soft" role="status">Kopyalanan metni istediğin yapay zekâ uygulamasına yapıştır. Planların, derslerin ve notun metne eklenir.</p>
+<textarea id="out" rows="6" readonly hidden aria-label="Kopyalanacak metin"></textarea>
+
+<details>
+<summary>Yapay zekâ ayarları</summary>
+<div class="row"><select id="prov" class="grow" aria-label="Yapay zekâ"><option value="claude">Claude</option><option value="openai">ChatGPT (OpenAI)</option><option value="gemini">Gemini</option></select></div>
+<div class="row"><input id="key" type="password" class="grow" placeholder="Kendi API anahtarın" aria-label="API anahtarı" autocomplete="off"></div>
+<div class="row"><label><input type="checkbox" id="adult"> 18 yaşından büyüğüm</label></div>
+<div class="row"><button id="getm">Modelleri getir</button><select id="model" class="grow" aria-label="Model"></select></div>
+<div class="row"><button id="delk">Anahtarı sil</button></div>
+<p id="kmsg" class="soft" role="status">Anahtar yalnızca bu cihazdaki tarayıcıda saklanır. Kullanım ücreti anahtarın sahibine yazılır. Anahtarını kimseyle paylaşma.</p>
+</details>
+
+<div id="aiBox">
+<h2>Yapay zekâ ile planla</h2>
+<textarea id="ask" placeholder="İstersen durumunu anlat: “Akşama rapor yetişmeli, çok yorgunum”" aria-label="Yapay zekâya not"></textarea>
+<div class="row"><button class="main" id="plan">Plan öner</button><button id="apply" hidden>Saatleri uygula</button></div>
+<p id="ai" role="status"></p>
+<div class="row"><button id="pdf" hidden>PDF tablo oluştur</button></div>
+<p id="quota" class="soft" role="status"></p>
+<p class="soft">Öneri istediğinde o günün işleri, ruh halin ve notun seçtiğin yapay zekâya gönderilir.</p>
+</div>
+</main>
+<div id="print"></div>
+<script>
+const $=id=>document.getElementById(id);
+const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const blank=()=>({tasks:[],mood:"",note:""});
+const cache={};let cur=iso(new Date()),db=null,base="",sample=null,changes=[],queue=Promise.resolve();
+let set={on:true,s1:"08:00",s2:"15:05",t1:"2026-09-14",t2:"2027-06-25",hol:`2026-10-29 2026-10-29 Cumhuriyet Bayramı
+2026-11-16 2026-11-20 1. ara tatil
+2027-01-01 2027-01-01 Yılbaşı
+2027-01-25 2027-02-05 15 tatil
+2027-03-08 2027-03-12 2. ara tatil ve Ramazan Bayramı
+2027-04-23 2027-04-23 23 Nisan
+2027-05-17 2027-05-19 Kurban Bayramı ve 19 Mayıs`};
+let ready2=false;
+function holiday(d){
+  const l=set.hol.split("\n").map(x=>x.trim().split(/\s+/)).find(a=>a[0]<=d&&d<=(a[1]||a[0]));
+  if(l)return l.slice(2).join(" ")||"Tatil";
+  return d<set.t1||d>set.t2?"Yaz tatili / dönem dışı":"";
+}
+function school(d){
+  const w=new Date(d+"T12:00").getDay(),dur=mins(set.s2)-mins(set.s1);
+  return ready2&&set.on&&w%6&&!holiday(d)&&dur>0?[{id:"okul",title:"Okul",time:set.s1,dur,fixed:true}]:[];
+}
+const DAYS=["Pazartesi","Salı","Çarşamba","Perşembe","Cuma"];
+DAYS.forEach((n,i)=>{
+  const l=document.createElement("label"),t=document.createElement("textarea");
+  l.textContent=n;t.id="d"+i;t.rows=4;t.disabled=true;t.placeholder="Her satıra bir ders";
+  t.oninput=()=>$("fmsg").textContent="Kaydedilmemiş değişiklik var.";
+  l.append(t);$("days").append(l);
+});
+function markDay(){const w=new Date(cur+"T12:00").getDay();DAYS.forEach((n,i)=>$("d"+i).classList.toggle("now",i===w-1))}
+function saveSet(msg,out){
+  const data={...set};
+  queue=queue.then(async()=>{
+    if(db)await db.doc(base+"/settings").set(data);else localStorage.setItem("gun:settings",JSON.stringify(data));
+    $(out).textContent=msg;
+  }).catch(()=>$(out).textContent="Kaydedilemedi. Tekrar dene.");
+}
+function lib(src){return new Promise((ok,no)=>{const e=document.createElement("script");e.src="https://cdnjs.cloudflare.com/ajax/libs/"+src;e.onload=ok;e.onerror=no;document.head.append(e)})}
+const jpg=c=>new Promise(ok=>c.toBlob(ok,"image/jpeg",.85));
+async function readFile(f){
+  if(/\.pdf$/i.test(f.name)){
+    await lib("pdf.js/3.11.174/pdf.min.js");await lib("pdf.js/3.11.174/pdf.worker.min.js");
+    const doc=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise,images=[];
+    for(let n=1;n<=Math.min(3,doc.numPages);n++){
+      const pg=await doc.getPage(n),v=pg.getViewport({scale:1}),vp=pg.getViewport({scale:1600/Math.max(v.width,v.height)}),c=document.createElement("canvas");
+      c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext("2d"),viewport:vp}).promise;images.push(await jpg(c));
+    }
+    return{images};
+  }
+  if(/\.xlsx?$/i.test(f.name)){
+    await lib("xlsx/0.18.5/xlsx.full.min.js");
+    const wb=XLSX.read(await f.arrayBuffer());
+    return{text:wb.SheetNames.map(n=>XLSX.utils.sheet_to_csv(wb.Sheets[n])).join("\n")};
+  }
+  if(/\.(csv|txt)$/i.test(f.name))return{text:await f.text()};
+  const img=await createImageBitmap(f),k=Math.min(1,1600/Math.max(img.width,img.height)),c=document.createElement("canvas");
+  c.width=img.width*k;c.height=img.height*k;c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  return{images:[await jpg(c)]};
+}
+$("pick").onclick=()=>$("file").click();
+$("file").onchange=async()=>{
+  const f=$("file").files[0];$("file").value="";
+  if(!f)return;
+  if(!sample){$("fmsg").textContent="Dosya okuma burada kullanılamıyor. Dersleri kutulara elle yazabilirsin.";return}
+  $("pick").disabled=true;$("fmsg").textContent="Dosya okunuyor…";
+  try{
+    const{images,text}=await readFile(f);
+    const opts={cache:false};if(images)opts.images=images;
+    const r=await sample.json(`Ekteki içerik bir haftalık okul ders programı. Pazartesiden cumaya her günün derslerini sırasıyla çıkar; saat yazıyorsa dersin başına ekle. Okuyamadığını uydurma. İçerik ders programı değilse hepsini boş bırak. Yalnızca JSON döndür: {"gunler":[["ders"],[],[],[],[]]}${text?"\nİçerik:\n"+text.slice(0,20000):""}`,opts);
+    const g=r.gunler||[];
+    if(!g.some(x=>x?.length))$("fmsg").textContent="Dosyada ders programı bulunamadı. Daha net bir dosya dene.";
+    else{DAYS.forEach((n,i)=>$("d"+i).value=(g[i]||[]).join("\n"));$("fmsg").textContent="Dersleri kontrol et, sonra “Programı kaydet”e dokun."}
+  }catch(e){$("fmsg").textContent=e.code==="setup"?"Önce yapay zekâ ayarlarını tamamla.":"Dosya okunamadı. Ekran görüntüsü olarak tekrar dene."}
+  $("pick").disabled=false;
+};
+$("keepd").onclick=()=>{set.ders=DAYS.map((n,i)=>$("d"+i).value);saveSet("Ders programı kaydedildi.","fmsg")};
+function fill(){DAYS.forEach((n,i)=>{$("d"+i).value=set.ders?.[i]||"";$("d"+i).disabled=!ready2});$("pick").disabled=$("keepd").disabled=!ready2;["s1","s2","t1","t2","hol"].forEach(k=>$(k).value=set[k]);$("on").checked=set.on}
+async function loadSet(){
+  try{
+    if(db){
+      const x=await db.doc(base+"/settings").get();
+      if(!x.exists&&x.metadata&&x.metadata.fromCache)throw 0;
+      if(x.exists)set={...set,...x.data()};
+    }else Object.assign(set,JSON.parse(localStorage.getItem("gun:settings")||"{}"));
+    ready2=true;$("keep").disabled=false;
+  }catch(e){$("status").textContent="Okul ayarları yüklenemedi. Sayfayı yenile."}
+  fill();draw();
+}
+const mins=t=>+t.slice(0,2)*60+ +t.slice(3);
+const hm=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
+
+async function load(d){
+  if(cache[d])return;
+  if(db){
+    const s=await db.doc(base+"/"+d).get();
+    if(!s.exists&&s.metadata&&s.metadata.fromCache)throw new Error("cache");
+    cache[d]=s.exists?JSON.parse(JSON.stringify(s.data())):blank();
+  }else{
+    let v=null;try{v=JSON.parse(localStorage.getItem("gun:"+d))}catch(e){}
+    cache[d]=v||blank();
+  }
+}
+function save(){
+  const d=cur,data=JSON.parse(JSON.stringify(cache[d]));
+  queue=queue.then(async()=>{
+    if(db)await db.doc(base+"/"+d).set(data);
+    else localStorage.setItem("gun:"+d,JSON.stringify(data));
+    $("status").textContent=db?"Kaydedildi.":"Bu tarayıcıya kaydedildi.";
+  }).catch(()=>$("status").textContent="Kaydedilemedi. Bağlantını kontrol edip bir değişiklik daha yap.");
+}
+function weekDays(){
+  const s=new Date(cur+"T12:00");s.setDate(s.getDate()-(s.getDay()+6)%7);
+  return [...Array(7)].map((_,i)=>{const d=new Date(s);d.setDate(s.getDate()+i);return iso(d)});
+}
+function drawWeek(){
+  $("week").replaceChildren(...weekDays().map((d,i)=>{
+    const b=document.createElement("button"),bar=document.createElement("i");
+    const total=[...school(d),...(cache[d]?.tasks||[])].reduce((a,t)=>a+t.dur,0);
+    b.textContent=["Pzt","Sal","Çar","Per","Cum","Cmt","Paz"][i]+" "+ +d.slice(8);
+    b.className=d===cur?"sel":"";
+    bar.style.opacity=total?Math.min(1,.25+total/600):0;
+    b.append(bar);b.onclick=()=>go(d);return b;
+  }));
+}
+function draw(){
+  drawWeek();markDay();
+  const day=cache[cur],ready=!!day;
+  $("add").disabled=$("mood").disabled=$("note").disabled=$("plan").disabled=!ready;
+  const tasks=ready?[...school(cur),...day.tasks].sort((a,b)=>a.time.localeCompare(b.time)):[];
+  const off=ready2&&set.on?holiday(cur):"";
+  const bad=new Set();
+  tasks.forEach((a,i)=>tasks.slice(i+1).forEach(b=>{if(mins(b.time)<mins(a.time)+a.dur){bad.add(a.id);bad.add(b.id)}}));
+  $("strip").replaceChildren(...tasks.map(t=>{
+    const e=document.createElement("b"),from=Math.max(360,mins(t.time)),to=Math.min(1440,mins(t.time)+t.dur);
+    e.style.left=(from-360)/10.8+"%";e.style.width=Math.max(0,to-from)/10.8+"%";
+    e.title=t.time+" "+t.title;if(bad.has(t.id))e.className="bad";return e;
+  }));
+  const total=tasks.reduce((a,t)=>a+t.dur,0);
+  $("sum").textContent=(off?off+". ":"")+(!tasks.length?"Bu gün boş. Aşağıdan ilk özel planını ekle.":
+    `${(total/60).toLocaleString("tr")} saat planlı. `+(bad.size?"Çakışan planlar var (kırmızı).":total>600?"Gün çok dolu, bir şeyi ertelemeyi düşün.":"Çakışma yok."));
+  $("list").replaceChildren(...tasks.map(t=>{
+    const li=document.createElement("li"),c=document.createElement("input"),div=document.createElement("div"),s=document.createElement("small"),x=document.createElement("button");
+    c.type="checkbox";c.checked=t.done;c.setAttribute("aria-label","Tamamlandı: "+t.title);
+    c.onchange=()=>{t.done=c.checked;save();draw()};
+    div.textContent=t.title;s.className="soft";s.style.display="block";
+    s.textContent=`${t.time}, ${t.dur} dk, ${t.pri}`+(bad.has(t.id)?" (çakışıyor)":"");div.append(s);
+    x.textContent="Sil";x.onclick=()=>{day.tasks=day.tasks.filter(y=>y!==t);save();draw()};
+    if(t.fixed){c.style.visibility=x.style.visibility="hidden";s.textContent=`${t.time}–${set.s2}`+(bad.has(t.id)?" (çakışıyor)":"")}
+    li.className=(t.done?"done ":"")+(bad.has(t.id)?"bad":"");li.append(c,div,x);return li;
+  }));
+}
+async function go(d){
+  cur=d;$("date").value=d;planned=null;$("pdf").hidden=true;$("quota").textContent="";$("ai").textContent="";$("apply").hidden=true;changes=[];
+  $("mood").value=$("note").value="";draw();
+  try{
+    await load(d);
+    if(d!==cur)return;
+    $("mood").value=cache[d].mood;$("note").value=cache[d].note;
+    $("status").textContent="";draw();
+    for(const w of weekDays())await load(w);
+    drawWeek();
+  }catch(e){if(d===cur&&!cache[d])$("status").textContent="Bu gün yüklenemedi. Güne tekrar dokun."}
+}
+$("date").onchange=e=>e.target.value&&go(e.target.value);
+$("keep").onclick=()=>{
+  set={...set,on:$("on").checked,s1:$("s1").value||set.s1,s2:$("s2").value||set.s2,t1:$("t1").value||set.t1,t2:$("t2").value||set.t2,hol:$("hol").value};
+  const data={...set};draw();
+  queue=queue.then(async()=>{
+    if(db)await db.doc(base+"/settings").set(data);else localStorage.setItem("gun:settings",JSON.stringify(data));
+    $("status").textContent="Okul ayarları kaydedildi.";
+  }).catch(()=>$("status").textContent="Okul ayarları kaydedilemedi. Tekrar dene.");
+};
+$("today").onclick=()=>go(iso(new Date()));
+$("add").onclick=()=>{
+  const title=$("title").value.trim();
+  if(!title||!$("time").value){$("status").textContent="Plan adını ve saatini yaz.";return}
+  cache[cur].tasks.push({id:Date.now().toString(36),title,time:$("time").value,dur:+$("dur").value,pri:$("pri").value,done:false});
+  $("title").value="";save();draw();
+};
+$("title").onkeydown=e=>{if(e.key==="Enter"&&!$("add").disabled)$("add").click()};
+$("mood").onchange=$("note").onchange=()=>{cache[cur].mood=$("mood").value;cache[cur].note=$("note").value;save()};
+$("plan").onclick=async()=>{
+  const d=cur;$("plan").disabled=true;$("apply").hidden=true;$("ai").textContent="Plan hazırlanıyor…";
+  try{
+    const r=await sample.json(`Sen sıcak ve gerçekçi bir Türkçe planlama yardımcısısın. Aşağıdaki güne bak. Çakışmaları çöz, molalar bırak, önemli işleri koru, sığmayanlar için ertelemeyi öner. Kullanıcı ciddi bir sıkıntı veya tehlike anlatıyorsa plandan önce güvendiği birine ya da acil durumda 112’ye ulaşmasını söyle.
+Yalnızca JSON döndür: {"yorum":"en çok 120 kelimelik öneri","saatler":[{"id":"...","time":"SS:DD"}]}. saatler yalnızca saati değişmesi gereken, tamamlanmamış işleri içersin.
+Tarih: ${d}. Şu an: ${new Date().toLocaleString("tr")}.
+Gün: ${JSON.stringify(cache[d])}
+Sabit, saati değiştirilemez: ${JSON.stringify(school(d))}. Tatil bilgisi: ${holiday(d)||"yok"}
+Haftalık ders programı (pazartesiden cumaya): ${JSON.stringify(set.ders||[])}
+Kullanıcının notu: ${$("ask").value}`,{cache:false});
+    if(d!==cur)return;
+    changes=(r.saatler||[]).filter(c=>/^([01]\d|2[0-3]):[0-5]\d$/.test(c.time)&&cache[d].tasks.some(t=>t.id===c.id));
+    const lines=changes.map(c=>{const t=cache[d].tasks.find(t=>t.id===c.id);return `• ${t.title}: ${t.time} → ${c.time}`});
+    $("ai").textContent=[r.yorum,...lines].join("\n");
+    planned={date:d,changes,note:r.yorum||"",counted:false};$("pdf").hidden=false;showQuota();$("apply").hidden=!changes.length;
+  }catch(e){
+    if(d===cur)$("ai").textContent=e.code==="setup"?"Önce yapay zekâ ayarlarında anahtar, yaş kutusu ve modeli tamamla.":e.code==="rate_limited"?"Çok sık istendi. Biraz sonra tekrar dene.":"Öneri alınamadı. Tekrar deneyebilirsin.";
+  }finally{$("plan").disabled=!cache[cur]}
+};
+$("copy").onclick=async()=>{
+  const day=cache[cur];
+  if(!day){$("cmsg").textContent="Gün henüz yüklenmedi. Biraz sonra tekrar dene.";return}
+  const w=new Date(cur+"T12:00").getDay(),plans=[...school(cur),...day.tasks].map(t=>`- ${t.time}, ${t.dur} dk: ${t.title}${t.done?" (tamamlandı)":""}`);
+  const text=`Günümü planlamama yardım et. Çakışmaları çöz, mola bırak ve sığmayanları ertelememi öner.\nTarih: ${cur}\nPlanlar:\n${plans.join("\n")||"Yok"}\nDersler: ${(!holiday(cur)&&set.ders?.[w-1])||"Yok"}\nRuh halim: ${day.mood||"Belirtmedim"}\nNotum: ${day.note||"Yok"}`;
+  try{await navigator.clipboard.writeText(text);$("cmsg").textContent="Kopyalandı. Şimdi istediğin uygulamaya yapıştır."}
+  catch(e){$("out").hidden=false;$("out").value=text;$("out").select();$("cmsg").textContent="Kopyalanamadı. Aşağıdaki metni seçip kopyala."}
+};
+let planned=null;
+function weekUse(){
+  const n=new Date();n.setDate(n.getDate()-(n.getDay()+6)%7);
+  const week=iso(n);let u={};
+  try{u=JSON.parse(localStorage.getItem("pdf:hak")||"{}")}catch(e){}
+  return u.week===week?u:{week,used:0};
+}
+function showQuota(){
+  const left=Math.max(0,3-weekUse().used);
+  $("quota").textContent=left?`Bu hafta ${left} ücretsiz PDF hakkın kaldı.`:"Bu haftaki 3 ücretsiz hak bitti. Ek PDF 8,79 TL olacak; ödeme henüz açık değil. Hakların pazartesi yenilenir.";
+}
+$("pdf").onclick=()=>{
+  if(!planned||planned.date!==cur||!cache[cur])return;
+  const u=weekUse();
+  if(!planned.counted){
+    if(u.used>=3){showQuota();return}
+    u.used++;planned.counted=true;
+    try{localStorage.setItem("pdf:hak",JSON.stringify(u))}catch(e){}
+  }
+  const rows=[...school(cur),...cache[cur].tasks].map(t=>({...t,time:planned.changes.find(c=>c.id===t.id)?.time||t.time})).sort((a,b)=>a.time.localeCompare(b.time));
+  const el=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e};
+  const table=el("table"),line=(cells,tag)=>{const tr=el("tr");tr.append(...cells.map(c=>el(tag,c)));table.append(tr)};
+  line(["Başlangıç","Bitiş","Plan","Önem"],"th");
+  rows.forEach(t=>line([t.time,hm(Math.min(1440,mins(t.time)+t.dur)),t.title,t.pri||""],"td"));
+  $("print").replaceChildren(el("h2","Günlük plan: "+new Date(cur+"T12:00").toLocaleDateString("tr")),table,el("p",planned.note));
+  showQuota();window.print();
+};
+$("apply").onclick=()=>{
+  changes.forEach(c=>{const t=cache[cur].tasks.find(t=>t.id===c.id);if(t)t.time=c.time});
+  $("apply").hidden=true;save();draw();
+};
+let ai={prov:"claude",keys:{},models:{},adult:false};
+try{Object.assign(ai,JSON.parse(localStorage.getItem("ai:cfg")||"{}"))}catch(e){}
+const keep=()=>{try{localStorage.setItem("ai:cfg",JSON.stringify(ai))}catch(e){$("kmsg").textContent="Bu tarayıcı ayarı saklayamıyor."}};
+function showAi(){
+  $("prov").value=ai.prov;$("key").value=ai.keys[ai.prov]||"";$("adult").checked=ai.adult;
+  const m=ai.models[ai.prov];$("model").replaceChildren(...(m?[new Option(m,m)]:[]));
+}
+async function api(path,body){
+  const k=ai.keys[ai.prov];
+  const [root,head]={claude:["https://api.anthropic.com/v1/",{"x-api-key":k,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"}],openai:["https://api.openai.com/v1/",{Authorization:"Bearer "+k}],gemini:["https://generativelanguage.googleapis.com/v1beta/",{"x-goog-api-key":k}]}[ai.prov];
+  const r=await fetch(root+path,body?{method:"POST",headers:{...head,"content-type":"application/json"},body:JSON.stringify(body)}:{headers:head});
+  if(!r.ok)throw{code:r.status===429?"rate_limited":"http",status:r.status};
+  return r.json();
+}
+const b64=b=>new Promise(ok=>{const f=new FileReader();f.onload=()=>ok(f.result.split(",")[1]);f.readAsDataURL(b)});
+sample={async json(prompt,opts={}){
+  if(!ai.adult||!ai.keys[ai.prov]||!ai.models[ai.prov])throw{code:"setup"};
+  const imgs=await Promise.all((opts.images||[]).map(b64)),m=ai.models[ai.prov];
+  let text;
+  if(ai.prov==="claude"){
+    const r=await api("messages",{model:m,max_tokens:4000,messages:[{role:"user",content:[...imgs.map(data=>({type:"image",source:{type:"base64",media_type:"image/jpeg",data}})),{type:"text",text:prompt}]}]});
+    text=r.content.map(c=>c.text||"").join("");
+  }else if(ai.prov==="openai"){
+    const r=await api("chat/completions",{model:m,messages:[{role:"user",content:[{type:"text",text:prompt},...imgs.map(d=>({type:"image_url",image_url:{url:"data:image/jpeg;base64,"+d}}))]}]});
+    text=r.choices[0].message.content;
+  }else{
+    const r=await api("models/"+m+":generateContent",{contents:[{parts:[{text:prompt},...imgs.map(data=>({inline_data:{mime_type:"image/jpeg",data}}))]}]});
+    text=r.candidates[0].content.parts.map(p=>p.text||"").join("");
+  }
+  return JSON.parse(text.slice(text.indexOf("{"),text.lastIndexOf("}")+1));
+}};
+$("prov").onchange=()=>{ai.prov=$("prov").value;keep();showAi()};
+$("key").onchange=()=>{ai.keys[ai.prov]=$("key").value.trim();keep()};
+$("adult").onchange=()=>{ai.adult=$("adult").checked;keep()};
+$("delk").onclick=()=>{delete ai.keys[ai.prov];delete ai.models[ai.prov];keep();showAi();$("kmsg").textContent="Anahtar silindi."};
+$("model").onchange=()=>{ai.models[ai.prov]=$("model").value;keep()};
+$("getm").onclick=async()=>{
+  if(!ai.adult||!ai.keys[ai.prov]){$("kmsg").textContent="Anahtarını gir ve yaş kutusunu işaretle.";return}
+  const p=ai.prov;$("kmsg").textContent="Modeller alınıyor…";
+  try{
+    const r=await api(p==="gemini"?"models?pageSize=200":"models");
+    if(p!==ai.prov)return;
+    let list=p==="gemini"?r.models.filter(x=>x.supportedGenerationMethods?.includes("generateContent")).map(x=>x.name.replace("models/","")):r.data.map(x=>x.id);
+    if(p==="openai")list=list.filter(x=>/^(gpt|o\d)/.test(x)&&!/audio|realtime|image|tts|transcribe|search|instruct/.test(x));
+    list.sort();
+    $("model").replaceChildren(...list.map(x=>new Option(x,x)));
+    if(list.includes(ai.models[p]))$("model").value=ai.models[p];
+    ai.models[p]=$("model").value;keep();$("kmsg").textContent="Bir model seç. Ücretleri hizmetin sitesinden kontrol et.";
+  }catch(e){$("kmsg").textContent="Modeller alınamadı. Anahtarını ve internetini kontrol et."}
+};
+showAi();
+(async()=>{
+  await go(cur);
+  loadSet();
+})();
+</script>
+</body>
+</html>
